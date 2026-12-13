@@ -1,8 +1,10 @@
 # December 1–3 scoring-day runbook
 
-**Procedure only. Real scoring and publication require separate owner authorization.** The November23UTC READ ONLY copy contains **12 locks for OKTA/CRM/IOT/S/GTLB/CRWD**, two methods per company, and zero scores. MDB is not locked in this copy; include it only if actual authorized locks later exist. Never recreate a prediction during scoring, choose new guidance, or alter its timestamp.
+**Runbook; first live scoring completed December 12, 2026 under explicit owner authorization.** READ ONLY post-checks: 12 predictions and 12 scores, with all original locks unchanged. See [execution report](reports/live_scoring_2026-12-12.md). The scored publication seed is prepared but unapplied; future scoring/corrections/publication operations still require authorization.
 
-Current schedule: Dec1 OKTA/GTLB/CRWD; Dec2 CRM; Dec3 IOT/S, all after close. The calendar is a planning aid, not evidence that results have or have not appeared. MDB has a Dec1 planning date but no prediction in this copy. For discovery URLs and ordinary four-business-day 8-K planning windows, use CURRENT_CHECKS.md. Actual companyfacts availability can lag the press release and 8-K; there is no guaranteed same-evening score.
+Historical readiness snapshot: The November23UTC READ ONLY copy contains **12 locks for OKTA/CRM/IOT/S/GTLB/CRWD**, two methods per company, and zero scores. MDB is not locked in this copy; include it only if actual authorized locks later exist. Never recreate a prediction during scoring, choose new guidance, or alter its timestamp.
+
+Originally expected schedule: Dec1 OKTA/GTLB/CRWD; Dec2 CRM; Dec3 IOT/S, after close. **Actual results dates: November23 CRWD; December1 OKTA/GTLB; December2 CRM; December3 IOT/S.** CRWD’s November23 release also announces cancellation/replacement of its December1 call. Do not use the call time as publication time. The calendar is a planning aid, not evidence that results have or have not appeared. MDB has a Dec1 planning date but no prediction in this copy. For discovery URLs and ordinary four-business-day 8-K planning windows, use CURRENT_CHECKS.md. Actual companyfacts availability can lag the press release and 8-K; there is no guaranteed same-evening score.
 
 ## Manual steps and time budget
 
@@ -67,3 +69,7 @@ A fresh READ ONLY live export confirmed all **12 predictions** (OKTA, CRM, IOT, 
 **Clock qualification:** actual execution was November 23. The day-precision fixture for November 22 locks needs a November 23 release, available only November 24 at midnight Eastern. The real-clock attempt correctly blocked. To rehearse all 12 immediately, a forward-only **test clock of November 24, 05:00:01 UTC** was explicitly confined to the scratch scoring application and copied TEMP result-trigger timestamp. Production code/guards/database clocks and original lock timestamps stayed unchanged. This test is not a real score or backdated execution. Real scoring must still wait for actual source availability; the test-clock option exists only in the isolated rehearsal CLI and is not a scoring-day command.
 
 Automatic local timings: scoring plus duplicate repeat **0.452s**; archive/export/seed/application/read **0.153s**; scratch migrations **0.261s**. These use in-memory sources and exclude real SEC waits and human verification. No scoring-day manual step or estimated human-time budget changed. Production publication files were not regenerated or applied.
+
+## Scored publication dates
+
+The public export keeps immutable announcement evidence separate from actual result publication dates. After scoring, lead time uses the reviewed result release’s `issued_date`, with calendar days in America/New_York and day precision. CRWD therefore displays November23 and 1 day, with an earlier-than-announced note, while its locked December1 announcement is preserved. Missing legacy result dates stay unavailable. Apply the reviewed explicit-input seed only to the separate publication database; no live-ledger connection is used by the site. See the execution report for current scores, hashes and tests.
