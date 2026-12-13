@@ -8,6 +8,7 @@ import argparse,json,sqlite3,os,tempfile
 from pathlib import Path
 from datetime import datetime,date,timezone
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 from uuid import UUID
 from earnings import store
 from earnings.models import digest,dumps,money
@@ -64,17 +65,27 @@ def public_view(data):
     output=[]
     for p in data['predictions']:
         g=p['snapshot']['locked_guidance'];scores=sorted([r for r in data['results'] if r['prediction_id']==p['id']],key=lambda r:(r['scored_at'],r['id']))
-        latest=scores[-1] if scores else None;actual=None
+        latest=scores[-1] if scores else None;actual=None;publication_date=None;publication_timezone=None;lock_lead_days=None;release_note=None
         if latest and latest['status']=='scored':
-            review=latest['snapshot']['review'];a=review['actual'];actual={'value':format(money(a['value']),'f'),'unit':a['unit'],'period_start':a['start'],'period_end':a['end'],'accession':a['accession'],'filed':a['filed'],'source_url':review['result_source']['url']}
+            review=latest['snapshot']['review'];a=review['actual']
+            publication_date=review['result_source'].get('issued_date')
+            if publication_date:
+                publication_timezone='America/New_York'  # frozen conservative release-day boundary
+                lock_day=datetime.fromisoformat(p['made_at'].replace('Z','+00:00')).astimezone(ZoneInfo(publication_timezone)).date()
+                lock_lead_days=(date.fromisoformat(publication_date)-lock_day).days
+                if publication_date<p['announcement']['release_date']:
+                    def label(value):
+                        d=date.fromisoformat(value);return f"{d:%b} {d.day}, {d.year}"
+                    release_note=f"Released {label(publication_date)}, earlier than the originally announced {label(p['announcement']['release_date'])}."
+            actual={'value':format(money(a['value']),'f'),'unit':a['unit'],'period_start':a['start'],'period_end':a['end'],'accession':a['accession'],'filed':a['filed'],'source_url':review['result_source']['url']}
         output.append({'id':p['id'],'company':p['ticker'],'name':p['name'],'metric':p['metric'],'period_start':p['period_start'],'period_end':p['period_end'],
             'quarter':p['snapshot']['latest_registry_target']['label'],'guidance':{'id':p['guidance_id'],'low':format(money(g['low']),'f'),'high':format(money(g['high']),'f'),'unit':g['unit'],'basis':g['basis'],'source_url':g['source_url'],'accession':g['accession'],'filed':g['filed'],'quote':g['quote']},
             'method':p['method_version'],'locked_at':p['made_at'],'probabilities':{k:format(money(p['p_'+k]),'f') for k in ('below','within','above')},
             'sample_size':p['snapshot']['baseline']['sample_size'],'evidence_sha256':digest({k:p[k] for k in ('announcement','publication_check','snapshot')}),
             'evidence_hash_version':'earnings.models.digest sorted indent2 JSON over announcement/publication_check/snapshot, UTF-8',
             'announcement':{'source_url':p['announcement']['source_url'],'source_sha256':p['announcement']['source_sha256'],'release_date':p['announcement']['release_date'],'timezone':p['announcement']['timezone'],'verification_status':p['announcement']['verification_status']},
-            'result':None if latest is None else {'id':latest['id'],'status':latest['status'],'outcome':latest['outcome'],'brier':latest['brier'],'scored_at':latest['scored_at'],'evidence_hash':latest['evidence_hash'],'supersedes_id':latest['supersedes_id'],'actual':actual},'score_versions':len(scores)})
-    return {'schema_version':'crosscheck-public-predictions-v1','copied_at':data['exported_at'],'source':'READ ONLY export to separate local SQLite copy; web reads this JSON only','ledger_sha256':data['ledger_sha256'],'prediction_count':len(output),'predictions':sorted(output,key=lambda r:(r['announcement']['release_date'],r['company'],{'quarter-frequency-v1':0,'quarter-frequency-laplace-v1':1}.get(r['method'],2))),'scoring_policy':{'classification':'below < low; within inclusive; above > high','brier':'unscaled sum((p_k - indicator)^2), range0..2','log_score':'not defined or implemented in frozen checkpoint; no clipping policy'}}
+            'result':None if latest is None else {'id':latest['id'],'status':latest['status'],'outcome':latest['outcome'],'brier':latest['brier'],'scored_at':latest['scored_at'],'publication_date':publication_date,'publication_timezone':publication_timezone,'publication_date_precision':'day' if publication_date else None,'lock_lead_days':lock_lead_days,'release_note':release_note,'evidence_hash':latest['evidence_hash'],'supersedes_id':latest['supersedes_id'],'actual':actual},'score_versions':len(scores)})
+    return {'schema_version':'crosscheck-public-predictions-v1','copied_at':data['exported_at'],'source':'READ ONLY ledger export; owner-run standalone publication-copy tables','ledger_sha256':data['ledger_sha256'],'prediction_count':len(output),'predictions':sorted(output,key=lambda r:(r['announcement']['release_date'],r['company'],{'quarter-frequency-v1':0,'quarter-frequency-laplace-v1':1}.get(r['method'],2))),'scoring_policy':{'classification':'below < low; within inclusive; above > high','brier':'unscaled sum((p_k - indicator)^2), range0..2','log_score':'not defined or implemented in frozen checkpoint; no clipping policy'}}
 
 def publish(data,path):
     path.parent.mkdir(parents=True,exist_ok=True)

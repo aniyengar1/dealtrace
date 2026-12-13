@@ -56,3 +56,27 @@ def test_hash_includes_every_locked_input_and_not_only_quote():
     after={r['id']:r for r in public_view(changed)['predictions']}
     original=next(r for r in before if r['id']==p['id'])
     assert original['evidence_sha256']!=after[p['id']]['evidence_sha256']
+
+
+def test_actual_release_date_and_one_day_lead_preserve_original_announcement():
+    d=data();p=d['predictions'][0];g=p['snapshot']['locked_guidance']
+    p['made_at']='2026-11-22T10:37:05.403708+00:00'
+    p['announcement']['release_date']='2026-12-01'
+    original=deepcopy(d)
+    d['results']=[dict(id='score',prediction_id=p['id'],status='scored',outcome='above',brier='0',scored_at='2026-12-12T23:00:00+00:00',evidence_hash='hash',supersedes_id=None,
+        snapshot={'review':{'actual':{'value':g['high'],'unit':'USD','start':g['start'],'end':g['end'],'accession':'actual','filed':'2026-11-23'},'result_source':{'url':'https://www.sec.gov/Archives/result','issued_date':'2026-11-23'}}})]
+    r=next(r for r in public_view(d)['predictions'] if r['id']==p['id'])
+    assert r['announcement']['release_date']=='2026-12-01'
+    assert r['result']['publication_date']=='2026-11-23'
+    assert r['result']['publication_date_precision']=='day'
+    assert r['result']['lock_lead_days']==1
+    assert r['result']['release_note']=='Released Nov 23, 2026, earlier than the originally announced Dec 1, 2026.'
+    assert d['predictions']==original['predictions']
+
+
+def test_missing_legacy_result_date_is_not_replaced_by_filed_or_announced_date():
+    d=data();p=d['predictions'][0];g=p['snapshot']['locked_guidance']
+    d['results']=[dict(id='legacy',prediction_id=p['id'],status='scored',outcome='above',brier='0',scored_at='2026-12-12T23:00:00+00:00',evidence_hash='hash',supersedes_id=None,
+        snapshot={'review':{'actual':{'value':g['high'],'unit':'USD','start':g['start'],'end':g['end'],'accession':'actual','filed':'2026-11-23'},'result_source':{'url':'https://www.sec.gov/Archives/result'}}})]
+    r=next(r for r in public_view(d)['predictions'] if r['id']==p['id'])
+    assert r['result']['publication_date'] is None and r['result']['lock_lead_days'] is None

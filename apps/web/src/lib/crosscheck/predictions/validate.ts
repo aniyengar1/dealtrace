@@ -1,5 +1,5 @@
 import type {PublishedSnapshot} from './types';
-import {validProbabilities,usd} from './format';
+import {validProbabilities,usd,leadDays} from './format';
 export function validateSnapshot(raw:unknown):PublishedSnapshot{
  const s=raw as PublishedSnapshot;
  if(!s||s.schema_version!=='crosscheck-public-predictions-v1'||!Array.isArray(s.predictions)||s.prediction_count!==s.predictions.length||!Number.isFinite(Date.parse(s.copied_at))||!/^[a-f0-9]{64}$/.test(s.ledger_sha256))throw new Error('Invalid snapshot');
@@ -14,6 +14,9 @@ export function validateSnapshot(raw:unknown):PublishedSnapshot{
   if(p.result?.status==='scored'){
    if(!p.result.actual||!p.result.outcome||!['below','within','above'].includes(p.result.outcome)||p.result.actual.unit!==p.guidance.unit||p.result.brier===null||p.result.actual.period_start!==p.period_start||p.result.actual.period_end!==p.period_end)throw new Error('Incomplete score');
    usd(p.result.actual.value);usd(p.result.brier);
+   if(p.result.publication_date){
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(p.result.publication_date)||!p.result.publication_timezone||p.result.publication_date_precision!=='day'||p.result.lock_lead_days!==leadDays(p.locked_at,p.result.publication_date,p.result.publication_timezone))throw new Error('Invalid actual publication timing');
+   }
   }
   ids.add(p.id);
  }

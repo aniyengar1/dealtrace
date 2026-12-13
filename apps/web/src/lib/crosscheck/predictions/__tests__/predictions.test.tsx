@@ -87,3 +87,32 @@ it('uses two-decimal display only when explicitly requested for rare-outcome sta
  expect(percent('0.007518796992481203')).toBe('0.8%');
  expect(percent('1',2)).toBe('100%');
 });
+
+
+it('shows the actual result date and one-day lead without rewriting the locked announcement',()=>{
+ const snapshot=validateSnapshot(source());const row=snapshot.predictions[0];
+ snapshot.predictions=[row];snapshot.prediction_count=1;
+ row.locked_at='2026-11-22T10:37:05.403708Z';row.announcement.release_date='2026-12-01';
+ row.result={id:'score',status:'scored',outcome:'above',brier:'0',scored_at:'2026-12-12T23:00:00Z',supersedes_id:null,evidence_hash:'hash',publication_date:'2026-11-23',publication_timezone:'America/New_York',publication_date_precision:'day',lock_lead_days:1,release_note:'Released Nov 23, 2026, earlier than the originally announced Dec 1, 2026.',actual:{value:row.guidance.high,unit:'USD',period_start:row.period_start,period_end:row.period_end,accession:'actual',filed:'2026-11-23',source_url:'https://www.sec.gov/Archives/result'}};
+ const original=JSON.stringify(snapshot);const html=renderToStaticMarkup(<Predictions state={{kind:'ready',snapshot}}/>);
+ expect(html).toContain('Locked 1 day before results');expect(html).not.toContain('Locked 9 days before results');
+ expect(html).toContain('Results published Nov 23, 2026');expect(html).toContain('earlier than the originally announced Dec 1, 2026');
+ expect(JSON.stringify(snapshot)).toBe(original);
+ row.result.publication_date=null;const missing=renderToStaticMarkup(<Predictions state={{kind:'ready',snapshot}}/>);
+ expect(missing).toContain('Actual publication date unavailable');expect(missing).not.toContain('Locked 9 days before results');
+});
+
+it('renders the twelve scored seed rows with actual publication dates and one CRWD note',()=>{
+ const sql=readFileSync(path.resolve(process.cwd(),'../../earnings/publication/published_snapshot_seed.sql'),'utf8');
+ const match=sql.match(/(\$snapshot_[a-f0-9]+\$)([\s\S]*?)\1::jsonb/);expect(match).not.toBeNull();
+ const snapshot=validateSnapshot(JSON.parse(match![2]));expect(snapshot.prediction_count).toBe(12);
+ expect(snapshot.predictions.every(p=>p.result?.status==='scored')).toBe(true);
+ const crwd=snapshot.predictions.filter(p=>p.company==='CRWD');expect(crwd).toHaveLength(2);
+ for(const p of crwd){expect(p.announcement.release_date).toBe('2026-12-01');expect(p.result?.publication_date).toBe('2026-11-23');expect(p.result?.lock_lead_days).toBe(1);}
+ const html=renderToStaticMarkup(<Predictions state={{kind:'ready',snapshot}}/>);
+ expect(html).toContain('12 reviewed scores');expect(html).toContain('Locked 1 day before results');
+ expect(html.match(/earlier than the originally announced/g)).toHaveLength(1);
+ expect(html).toContain('Results published Dec 1, 2026');expect(html).toContain('Results published Dec 2, 2026');expect(html).toContain('Results published Dec 3, 2026');
+ const tampered=structuredClone(snapshot);tampered.predictions.find(p=>p.company==='CRWD')!.result!.lock_lead_days=9;
+ expect(()=>validateSnapshot(tampered)).toThrow('Invalid actual publication timing');
+});
