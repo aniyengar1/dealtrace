@@ -89,5 +89,18 @@ export function highestDisplayedBuckets(p:Record<'below'|'within'|'above',string
 }
 
 export function scoreLabel(value:string){return roundedScaled(value,BigInt(1),4);}
+// Display precision only; the underlying stored Brier values keep full decimal precision.
+export function brierLabel(value:string){return roundedScaled(value,BigInt(1),3);}
+export function meanBrierLabel(values:string[]){
+  if(!values.length)return null;
+  const parsed=values.map(parts);
+  const scale=parsed.reduce((s,v)=>s>v.scale?s:v.scale,BigInt(1));
+  const sum=parsed.reduce((s,v)=>s+v.n*(scale/v.scale),BigInt(0));
+  const denominator=scale*BigInt(values.length);
+  const places=3;const power=BigInt(10)**BigInt(places);
+  const numerator=sum*power;let q=numerator/denominator;const r=numerator%denominator;
+  if(r*BigInt(2)>denominator||(r*BigInt(2)===denominator&&q%BigInt(2)===BigInt(1)))q++;
+  return `${q/power}.${(q%power).toString().padStart(places,'0')}`;
+}
 export function validBrier(value:string){try{const {n,scale}=parts(value);return n<=BigInt(2)*scale;}catch{return false;}}
 export function validRate(value:string){try{const {n,scale}=parts(value);return n<=scale;}catch{return false;}}

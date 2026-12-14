@@ -2,7 +2,7 @@ import Link from 'next/link';
 import {Card} from '@/components/ui/Card';
 import {HeroMedia} from '@/app/HeroMedia';
 import type {PublishedPrediction,SnapshotState,BacktestSummary} from '@/lib/crosscheck/predictions/types';
-import {compactUsd,compactUsdRange,percent,scoreLabel,periodLabel,dateLabel,leadDays,highestDisplayedBuckets} from '@/lib/crosscheck/predictions/format';
+import {compactUsd,compactUsdRange,percent,scoreLabel,brierLabel,meanBrierLabel,periodLabel,dateLabel,leadDays,highestDisplayedBuckets} from '@/lib/crosscheck/predictions/format';
 import styles from './predictions.module.css';
 const names:Record<string,string>={'quarter-frequency-v1':'Raw history','quarter-frequency-laplace-v1':'Smoothed'};
 function release(date:string){return new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));}
@@ -21,7 +21,7 @@ function Method({row}:{row:PublishedPrediction}){
   <div className={styles.methodHeading}><div><strong title={row.method==='quarter-frequency-v1'?'Observed outcome frequencies from eligible history; no smoothing.':'Adds one observation to each outcome before computing base rates.'}>{names[row.method]} <span aria-label="Method explanation">ⓘ</span></strong><p className={styles.muted}>{row.sample_size} historical quarters</p></div><span className={styles.badge}>{scored?`Scored · ${row.result?.outcome}`:row.result?.status==='blocked'?'Comparison blocked':`Pending · results ${release(row.announcement.release_date)}`}</span></div>
   <dl className={styles.probabilities}>{(['below','within','above'] as const).map(label=><div key={label} className={highest.includes(label)?styles.leading:undefined} data-leading-probability={highest.includes(label)?'true':undefined} title={highest.includes(label)?'Highest probability at displayed precision (ties included)':undefined}><dt>{label}</dt><dd>{percent(row.probabilities[label])}</dd></div>)}</dl>
   <p className={styles.muted}>Locked <time dateTime={row.locked_at}>{locked(row.locked_at)}</time></p>
-  {scored&&row.result?.actual&&<div className={styles.outcome}><p><strong>Reported revenue {compactUsd(row.result.actual.value)}</strong> · {row.result.outcome} the locked range</p><p>Unscaled Brier <code>{row.result.brier}</code> · <a href={row.result.actual.source_url}>Reported result</a></p><p>Results published {publication(row)?release(publication(row)!):'date unavailable'}</p><p className={styles.muted}>Filed {dateLabel(row.result.actual.filed)} · accession {row.result.actual.accession} · score version {row.score_versions}</p></div>}
+  {scored&&row.result?.actual&&<div className={styles.outcome}><p><strong>Reported revenue {compactUsd(row.result.actual.value)}</strong> · {row.result.outcome} the locked range</p><p>Unscaled Brier <code>{brierLabel(row.result.brier!)}</code> · <a href={row.result.actual.source_url}>Reported result</a></p><p>Results published {publication(row)?release(publication(row)!):'date unavailable'}</p><p className={styles.muted}>Filed {dateLabel(row.result.actual.filed)} · accession {row.result.actual.accession} · score version {row.score_versions}</p></div>}
   <details className={styles.evidence}><summary>Evidence and immutable record</summary><p>Method version <code>{row.method}</code></p><p>Prediction <code>{row.id}</code></p><p>Exact lock timestamp (UTC) <code>{row.locked_at}</code></p><p>Evidence SHA-256 <code className={styles.hash}>{row.evidence_sha256}</code></p><p className={styles.muted}>{row.evidence_hash_version}. Computed for this publication from the immutable locked evidence; not an external lock-time notarization.</p><p><a href={row.guidance.source_url}>Locked management guidance</a> · filed {dateLabel(row.guidance.filed)}, accession {row.guidance.accession}</p><blockquote>{row.guidance.quote}</blockquote><p>Guidance version <code>{row.guidance.id}</code> · {row.guidance.basis} · {row.guidance.unit}</p><p><a href={row.announcement.source_url}>Results-date announcement</a> · {row.announcement.timezone}</p><p className={styles.muted}>Announcement body SHA-256 <code className={styles.hash}>{row.announcement.source_sha256}</code></p></details>
  </section>;
 }
@@ -38,11 +38,28 @@ function Backtest({data}:{data:BacktestSummary}){
   <p className={styles.muted}>{data.summary.pooled_predictions} cases use pooled history; {data.summary.own_history_predictions} use company history. Today-curated, small, selected samples of guidance-givers; not a prospective track record or proof of calibration.</p><p><Link href="/crosscheck/predictions/methodology#backtest">Backtest method and limitations</Link></p>
  </Card>;
 }
+const outcomeVerb:Record<string,string>={above:'beat guidance',below:'missed guidance',within:'landed within guidance'};
+function CohortSummary({predictions}:{predictions:PublishedPrediction[]}){
+ const scored=predictions.filter((p):p is PublishedPrediction&{result:NonNullable<PublishedPrediction['result']>}=>p.result?.status==='scored'&&p.result.brier!=null);
+ if(!scored.length)return null;
+ const companyOutcome=new Map<string,string>();
+ for(const p of scored)if(p.result.outcome&&!companyOutcome.has(p.company))companyOutcome.set(p.company,p.result.outcome);
+ const companyCount=companyOutcome.size;
+ const outcomeCounts=new Map<string,number>();
+ for(const o of companyOutcome.values())outcomeCounts.set(o,(outcomeCounts.get(o)??0)+1);
+ const unanimous=outcomeCounts.size===1?[...outcomeCounts.keys()][0]:null;
+ const methodOrder=['quarter-frequency-v1','quarter-frequency-laplace-v1'];
+ const meanSentence=methodOrder.filter(m=>scored.some(p=>p.method===m)).map(m=>`${names[m]} ${meanBrierLabel(scored.filter(p=>p.method===m).map(p=>p.result.brier!))}`).join(', ');
+ const outcomeText=unanimous?`All ${companyCount} ${companyCount===1?'company':'companies'} ${outcomeVerb[unanimous]??`scored ${unanimous}`}.`:`${companyCount} ${companyCount===1?'company':'companies'} scored; outcomes varied (${[...outcomeCounts.entries()].map(([o,n])=>`${n} ${o}`).join(', ')}).`;
+ const skillSentence=unanimous?`An always-${unanimous} rule would have scored 0 on this cohort, so these results do not establish predictive skill.`:'These results do not establish predictive skill.';
+ return <p className={styles.muted} data-cohort-summary="true">{outcomeText} Mean Brier: {meanSentence}. {skillSentence}</p>;
+}
 export default function Predictions({state,backtest=null}:{state:SnapshotState;backtest?:BacktestSummary|null}){
  if(state.kind!=='ready')return <div className={styles.page} data-crosscheck-predictions="true"><p className={styles.eyebrow}>DealTrace / Crosscheck</p><h1>Live predictions</h1><p role="status">{state.kind==='missing'?'No published snapshot is available.':'The published snapshot could not be verified.'}</p><p className={styles.muted}>No live database fallback is used. Refresh the reviewed publication copy.</p></div>;
  const s=state.snapshot;const groups=new Map<string,PublishedPrediction[]>();for(const p of s.predictions){const key=p.company+'|'+p.period_start+'|'+p.period_end;groups.set(key,[...(groups.get(key)??[]),p]);}
  const scored=s.predictions.filter(r=>r.result?.status==='scored').length;
  return <div className={styles.page} data-crosscheck-predictions="true"><HeroMedia/><header className={styles.header}><p className={styles.eyebrow}>DealTrace / Crosscheck</p><h1>Targets locked.<br/><span>{scored===s.prediction_count&&scored>0?'Results reviewed.':scored>0?'Results under review.':'Results to come.'}</span></h1><p className={styles.question}>{"Will each company's reported revenue land below, within, or above management's own guidance range?"}</p><p>Quarterly revenue probabilities recorded before results publication.</p><div className={styles.stats} data-prediction-stats="true"><span>{s.prediction_count} locked predictions</span><span className={styles.statSeparator} aria-hidden="true">{" · "}</span><span>{groups.size} companies</span><span className={styles.statSeparator} aria-hidden="true">{" · "}</span><span>{scored} reviewed scores</span></div><p className={styles.muted}>Publication copy as of <time dateTime={s.copied_at}>{locked(s.copied_at)}</time>. This page reads a separate snapshot, never the live ledger.</p></header>
+  <CohortSummary predictions={s.predictions}/>
   {!s.predictions.length&&<p role="status">No locked predictions are present in this publication copy.</p>}
   <div className={styles.companies}>{[...groups.entries()].map(([key,rows])=>{const p=rows[0];return <Card className={styles.company} key={key}><div className={styles.companyHeading}><div><p className={styles.eyebrow}>{p.company} · {p.quarter}</p><h2>{p.name}</h2><p className={styles.muted}>{periodLabel(p.period_start,p.period_end)} · consolidated reported revenue</p><p className={styles.leadTime} title={`Calendar days in ${p.result?.publication_timezone??p.announcement.timezone}; no publication clock time inferred`}>{leadLabel(p)}</p>{p.result?.release_note&&<p>{p.result.release_note}</p>}</div><div className={styles.target} data-guidance-range="true"><span>Locked management range:</span>{" "}<strong>{compactUsdRange(p.guidance.low,p.guidance.high)}</strong></div></div><div className={styles.methods}>{rows.map(row=><Method key={row.id} row={row}/>)}</div></Card>;})}</div>
   {backtest&&<Backtest data={backtest}/>}

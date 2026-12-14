@@ -1,0 +1,30 @@
+name: Supabase keepalive ping
+
+on:
+  schedule:
+    - cron: '37 11 * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request /deals
+        run: |
+          status=$(curl -s -o /tmp/deals-body -w '%{http_code}' https://dealtrace-research.vercel.app/deals)
+          echo "GET /deals -> $status"
+          if [ "$status" != "200" ]; then
+            echo "::error::GET /deals returned $status, expected 200"
+            cat /tmp/deals-body
+            exit 1
+          fi
+
+      - name: Request /crosscheck/predictions
+        run: |
+          status=$(curl -s -o /tmp/predictions-body -w '%{http_code}' https://dealtrace-research.vercel.app/crosscheck/predictions)
+          echo "GET /crosscheck/predictions -> $status"
+          if [ "$status" != "200" ]; then
+            echo "::error::GET /crosscheck/predictions returned $status, expected 200"
+            cat /tmp/predictions-body
+            exit 1
+          fi
